@@ -1,31 +1,47 @@
 # Superious
 
-**One SDK. Every AI agent can buy from your store.**
+One SDK. Every AI agent can buy from your store.
 
-AI agents will spend $1 trillion by 2030. Three competing protocols just launched — OpenAI's ACP, Google's UCP, and Google's AP2. Superious is the unified middleware that lets any merchant accept purchases from any AI agent, on any protocol.
+Superious is middleware that bridges the three agent commerce protocols — [ACP](https://developers.openai.com/commerce) (OpenAI + Stripe), [UCP](https://ucp.dev) (Google + Shopify), and [AP2](https://ap2-protocol.org) (Google) — so merchants integrate once and sell to every AI agent.
 
-Think Stripe, but for agent commerce.
-
-## The Problem
-
-A merchant who wants AI agents to buy from them needs three separate integrations:
-
-| Protocol | Who uses it | Payment | Discovery |
-|----------|------------|---------|-----------|
-| **ACP** (OpenAI + Stripe) | ChatGPT | Stripe SPT tokens | Centralized catalog |
-| **UCP** (Google + Shopify) | Gemini, custom agents | Flexible (Shop Pay, Google Pay, Stripe) | `.well-known/ucp` |
-| **AP2** (Google) | A2A-compatible agents | Cryptographic mandates | A2A Agent Cards |
-
-That's three integrations, three product feeds, three checkout flows, three payment systems.
-
-## The Solution
+## Quick Start
 
 ```bash
-npm install superious
+git clone https://github.com/Watcher1223/Superious.git
+cd Superious
+npm install --workspaces
+npm run dev
 ```
 
+Server starts at `http://localhost:3000`.
+
+## Test It
+
+```bash
+# ACP agent creates a checkout (ChatGPT protocol)
+curl -X POST http://localhost:3000/acp/checkouts \
+  -H "Content-Type: application/json" \
+  -d '{"items": [{"sku": "tshirt_01", "quantity": 1}]}'
+
+# UCP agent discovers the merchant (Gemini protocol)
+curl http://localhost:3000/.well-known/ucp/MERCHANT_ID
+
+# UCP agent creates a checkout
+curl -X POST http://localhost:3000/ucp/MERCHANT_ID/checkout-sessions \
+  -H "Content-Type: application/json" \
+  -d '{"line_items": [{"item": {"id": "tshirt_01", "title": "T-Shirt", "price": {"amount": 2999, "currency": "USD"}}, "quantity": 1}]}'
+
+# Register a merchant
+curl -X POST http://localhost:3000/merchants/connect \
+  -H "Authorization: Bearer sp_live_test" \
+  -H "Content-Type: application/json" \
+  -d '{"platform": "shopify", "storeUrl": "https://my-store.myshopify.com"}'
+```
+
+## Merchant SDK
+
 ```typescript
-import { Superious } from 'superious';
+import { Superious } from '@superious/sdk';
 
 const sp = new Superious({ apiKey: 'sp_live_xxx' });
 
@@ -34,66 +50,90 @@ await sp.connect({
   storeUrl: 'https://my-store.myshopify.com',
 });
 
-// That's it. ChatGPT, Gemini, and every AI agent can now buy from your store.
+await sp.syncProducts([
+  { id: 'tshirt_01', name: 'Classic Tee', description: 'Cotton tee', price: 29.99, currency: 'USD', available: true },
+]);
+
+// Done. ChatGPT (ACP) and Gemini (UCP) agents can now purchase from your store.
 ```
 
-Superious handles:
-- Submitting products to OpenAI's catalog (ACP)
-- Generating `.well-known/ucp` profiles (UCP)
-- Translating between checkout state machines
-- Bridging payment tokens (SPT <-> mandates)
-- Transaction monitoring across all protocols
-
-## Quick Start
-
-```bash
-git clone https://github.com/Watcher1223/Superious.git
-cd Superious
-npm install
-npm run dev
-```
-
-## Architecture
+## What It Does
 
 ```
 AI Agents (ChatGPT, Gemini, Custom)
-         |
-    ACP  |  UCP  |  AP2
-         v       v
-+-------------------------+
-|      Superious          |
-|  Protocol Router        |
-|  Unified Catalog        |
-|  Payment Bridge         |
-|  Transaction Monitor    |
-+---------+---------------+
-          |
-    +-----+-----+
-    v           v
- Shopify    Custom API
+    |          |         |
+   ACP        UCP       AP2
+    |          |         |
+    v          v         v
++-------------------------------+
+|          Superious             |
+|                                |
+|  Protocol Router               |
+|    ACP checkout (5 states)     |
+|    UCP checkout (3 states)     |
+|    State machine translation   |
+|                                |
+|  Unified Catalog               |
+|    One product feed -> all     |
+|    protocols                   |
+|                                |
+|  Payment Bridge                |
+|    Stripe SPT <-> mandates     |
+|    Multi-PSP support           |
+|                                |
++---------------+----------------+
+                |
+        +-------+-------+
+        |               |
+     Shopify        Custom API
 ```
 
-## Packages
+## Protocols
 
-| Package | Description |
-|---------|-------------|
-| `@superious/sdk` | Merchant SDK -- `npm install superious` |
-| `@superious/server` | Middleware server -- protocol translation + checkout management |
-| `@superious/dashboard` | Transaction monitoring UI (coming soon) |
+| Protocol | Agent | Discovery | Payment | Status |
+|----------|-------|-----------|---------|--------|
+| ACP | ChatGPT | Centralized catalog (OpenAI) | Stripe SPT tokens | Working |
+| UCP | Gemini, any agent | `.well-known/ucp` | Shop Pay, Google Pay, Stripe | Working |
+| AP2 | A2A agents | Agent Cards | Cryptographic mandates | Stub (v0.1) |
 
-## Supported Protocols
+## Project Structure
 
-- [x] **ACP** -- OpenAI Agentic Commerce Protocol (checkout + payment via Stripe SPT)
-- [x] **UCP** -- Google Universal Commerce Protocol (discovery + checkout + flexible payment)
-- [ ] **AP2** -- Google Agent Payments Protocol (cryptographic mandates -- v0.1, coming soon)
+```
+packages/
+  sdk/          @superious/sdk — merchant-facing TypeScript SDK
+  server/       @superious/server — Express middleware (protocol routing, checkout, payments)
+  dashboard/    @superious/dashboard — transaction monitoring UI (coming soon)
+examples/
+  shopify-merchant/   Connect a Shopify store
+  custom-api/         Connect a custom API
+```
 
-## Revenue Model
+## API Routes
 
-0.5% per transaction processed through Superious.
+| Route | Method | Description |
+|-------|--------|-------------|
+| `/health` | GET | Server status |
+| `/acp/checkouts` | POST | Create ACP checkout session |
+| `/acp/checkouts/:id` | GET | Get ACP checkout |
+| `/acp/checkouts/:id/complete` | POST | Complete with Stripe SPT |
+| `/acp/checkouts/:id/cancel` | POST | Cancel checkout |
+| `/.well-known/ucp/:merchantId` | GET | UCP merchant discovery |
+| `/ucp/:merchantId/products` | GET | UCP product catalog |
+| `/ucp/:merchantId/checkout-sessions` | POST | Create UCP checkout |
+| `/ucp/:merchantId/checkout-sessions/:id/complete` | POST | Complete UCP checkout |
+| `/merchants/connect` | POST | Register merchant |
+| `/merchants/sync` | POST | Sync product catalog |
+| `/merchants/:id/stats` | GET | Transaction stats |
+| `/webhooks/stripe` | POST | Stripe payment events |
+| `/webhooks/shopify` | POST | Shopify order events |
 
-## Status
+## Development
 
-Early development. Star the repo and watch for updates.
+```bash
+npm install --workspaces
+npm run dev                    # Start server (port 3000)
+npm run build                  # Build all packages
+```
 
 ## License
 
