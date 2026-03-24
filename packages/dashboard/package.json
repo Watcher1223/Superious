@@ -1,0 +1,9 @@
+{
+  "name": "@superious/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Transaction monitoring UI for Superious (coming soon)",
+  "scripts": {
+    "build": "echo 'Dashboard coming soon'"
+  }
+}

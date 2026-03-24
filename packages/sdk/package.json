@@ -1,0 +1,19 @@
+{
+  "name": "@superious/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./protocols/acp": "./dist/protocols/acp.js",
+    "./protocols/ucp": "./dist/protocols/ucp.js",
+    "./protocols/ap2": "./dist/protocols/ap2.js"
+  },
+  "scripts": {
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}
